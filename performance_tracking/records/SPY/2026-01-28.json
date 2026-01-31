@@ -1,0 +1,26 @@
+{
+  "record_id": "5e7c9add-dc1a-4572-8c63-ea6e923dd9f0",
+  "ticker": "SPY",
+  "analysis_date": "2026-01-28",
+  "recommendation": "HOLD",
+  "price_at_analysis": 695.49,
+  "future_prices": {
+    "1d": {
+      "date": "2026-01-29",
+      "price": 694.04,
+      "change_pct": -0.21
+    },
+    "5d": {
+      "date": "2026-02-02",
+      "price": null,
+      "change_pct": null
+    },
+    "30d": {
+      "date": "2026-02-27",
+      "price": null,
+      "change_pct": null
+    }
+  },
+  "created_at": "2026-01-28T13:53:35.014711Z",
+  "updated_at": "2026-01-30T14:20:08.886465Z"
+}

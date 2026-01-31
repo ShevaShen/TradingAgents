@@ -1,0 +1,26 @@
+[
+  {
+    "record_id": "5e7c9add-dc1a-4572-8c63-ea6e923dd9f0",
+    "ticker": "SPY",
+    "analysis_date": "2026-01-28",
+    "file_path": "records/SPY/2026-01-28.json"
+  },
+  {
+    "record_id": "1de4b64e-725f-4c15-bc19-1d5a23dd34ed",
+    "ticker": "SPY",
+    "analysis_date": "2026-01-30",
+    "file_path": "records/SPY/2026-01-30.json"
+  },
+  {
+    "record_id": "bf2b1915-f55e-4344-a3da-e321c1de6ef5",
+    "ticker": "GLD",
+    "analysis_date": "2026-01-30",
+    "file_path": "records/GLD/2026-01-30.json"
+  },
+  {
+    "record_id": "f404029a-a5de-4c30-b0db-a0b71555301f",
+    "ticker": "TSLA",
+    "analysis_date": "2026-01-30",
+    "file_path": "records/TSLA/2026-01-30.json"
+  }
+]

@@ -1081,6 +1081,23 @@ def run_analysis():
         final_state = trace[-1]
         decision = graph.process_signal(final_state["final_trade_decision"])
 
+        # Record prediction for performance tracking
+        try:
+            from tradingagents.performance import PerformanceTracker
+            tracker = PerformanceTracker(config.get("performance_tracking_dir", "./performance_tracking"))
+            price = graph._get_price_on_date(selections["ticker"], selections["analysis_date"])
+            if price is not None and decision in ["BUY", "SELL", "HOLD"]:
+                record = tracker.record_prediction(
+                    ticker=selections["ticker"],
+                    analysis_date=selections["analysis_date"],
+                    recommendation=decision,
+                    price=price
+                )
+                if record:
+                    message_buffer.add_message("System", f"Recorded prediction: {decision} @ ${price:.2f}")
+        except Exception as e:
+            message_buffer.add_message("Warning", f"Failed to record prediction: {e}")
+
         # Update all agent statuses to completed
         for agent in message_buffer.agent_status:
             message_buffer.update_agent_status(agent, "completed")
@@ -1103,6 +1120,167 @@ def run_analysis():
 @app.command()
 def analyze():
     run_analysis()
+
+
+@app.command()
+def performance(
+    ticker: Optional[str] = typer.Argument(None, help="Filter by ticker symbol (optional)")
+):
+    """Show prediction accuracy metrics."""
+    from tradingagents.performance import PerformanceTracker
+
+    tracker = PerformanceTracker(DEFAULT_CONFIG.get("performance_tracking_dir", "./performance_tracking"))
+    metrics = tracker.calculate_metrics(ticker)
+
+    if metrics["total_predictions"] == 0:
+        console.print("[yellow]No predictions recorded yet.[/yellow]")
+        console.print("Run an analysis first to start tracking predictions.")
+        return
+
+    # Header
+    title = f"Performance Summary ({ticker.upper() if ticker else 'all tickers'})"
+    console.print(Rule(title, style="bold green"))
+
+    # Overall stats
+    overall_table = Table(show_header=False, box=box.SIMPLE)
+    overall_table.add_column("Metric", style="cyan")
+    overall_table.add_column("Value", style="white")
+
+    overall_table.add_row("Total Predictions", str(metrics["total_predictions"]))
+
+    if metrics["overall_accuracy"] is not None:
+        overall_table.add_row("Overall Accuracy", f"{metrics['overall_accuracy']:.1f}%")
+    else:
+        overall_table.add_row("Overall Accuracy", "N/A (pending prices)")
+
+    console.print(overall_table)
+    console.print()
+
+    # By Recommendation
+    console.print("[bold]By Recommendation:[/bold]")
+    rec_table = Table(box=box.ROUNDED)
+    rec_table.add_column("Type", style="cyan")
+    rec_table.add_column("Count", justify="center")
+    rec_table.add_column("Accuracy", justify="center")
+    rec_table.add_column("Avg Return", justify="center")
+
+    for rec_type in ["BUY", "SELL", "HOLD"]:
+        rec_data = metrics["by_recommendation"].get(rec_type, {})
+        count = rec_data.get("count", 0)
+        accuracy = rec_data.get("accuracy")
+        avg_return = rec_data.get("avg_return")
+
+        acc_str = f"{accuracy:.1f}%" if accuracy is not None else "N/A"
+        ret_str = f"{avg_return:+.1f}%" if avg_return is not None else "N/A"
+
+        rec_table.add_row(rec_type, str(count), acc_str, ret_str)
+
+    console.print(rec_table)
+    console.print()
+
+    # By Time Horizon
+    console.print("[bold]By Time Horizon:[/bold]")
+    horizon_table = Table(box=box.ROUNDED)
+    horizon_table.add_column("Horizon", style="cyan")
+    horizon_table.add_column("Accuracy", justify="center")
+
+    for horizon in ["1d", "5d", "30d"]:
+        acc = metrics["accuracy_by_horizon"].get(horizon)
+        acc_str = f"{acc:.1f}%" if acc is not None else "pending"
+        horizon_table.add_row(horizon, acc_str)
+
+    console.print(horizon_table)
+
+
+@app.command(name="update-prices")
+def update_prices(
+    ticker: Optional[str] = typer.Argument(None, help="Filter by ticker symbol (optional)")
+):
+    """Fetch actual prices for pending predictions."""
+    from tradingagents.performance import PerformanceTracker
+
+    tracker = PerformanceTracker(DEFAULT_CONFIG.get("performance_tracking_dir", "./performance_tracking"))
+
+    console.print(f"[cyan]Updating prices for {'all tickers' if not ticker else ticker.upper()}...[/cyan]")
+
+    stats = tracker.update_prices(ticker)
+
+    if stats["records_checked"] == 0:
+        console.print("[yellow]No records found to update.[/yellow]")
+        return
+
+    # Show update results
+    for record_stat in stats["updates_by_record"]:
+        ticker_sym = record_stat["ticker"]
+        date = record_stat["analysis_date"]
+        horizons = record_stat["horizons"]
+
+        horizon_strs = []
+        for h in ["1d", "5d", "30d"]:
+            status = horizons.get(h, "missing")
+            if status == "updated":
+                horizon_strs.append(f"{h} [green]\u2713[/green]")
+            elif status == "already_set":
+                horizon_strs.append(f"{h} [green]\u2713[/green]")
+            elif status == "pending":
+                horizon_strs.append(f"{h} [yellow]pending[/yellow]")
+            else:
+                horizon_strs.append(f"{h} [dim]missing[/dim]")
+
+        console.print(f"  {ticker_sym} {date}: {' '.join(horizon_strs)}")
+
+    console.print(f"\n[green]Updated {stats['prices_updated']} price points across {stats['records_updated']} records.[/green]")
+
+
+@app.command()
+def history(
+    ticker: str = typer.Argument(..., help="Ticker symbol to show history for"),
+    limit: int = typer.Option(10, "--limit", "-n", help="Number of records to show")
+):
+    """Show prediction history for a ticker."""
+    from tradingagents.performance import PerformanceTracker
+
+    tracker = PerformanceTracker(DEFAULT_CONFIG.get("performance_tracking_dir", "./performance_tracking"))
+    history_data = tracker.get_prediction_history(ticker.upper(), limit)
+
+    if not history_data:
+        console.print(f"[yellow]No prediction history found for {ticker.upper()}[/yellow]")
+        return
+
+    console.print(f"\n[bold]{ticker.upper()} Prediction History (last {len(history_data)})[/bold]\n")
+
+    table = Table(box=box.ROUNDED)
+    table.add_column("Date", style="cyan")
+    table.add_column("Rec", justify="center")
+    table.add_column("Price", justify="right")
+    table.add_column("1d", justify="center")
+    table.add_column("5d", justify="center")
+    table.add_column("30d", justify="center")
+
+    for entry in history_data:
+        row = [
+            entry["date"],
+            entry["recommendation"],
+            f"{entry['price']:.2f}"
+        ]
+
+        for horizon in ["1d", "5d", "30d"]:
+            h_data = entry["horizons"].get(horizon, {})
+            status = h_data.get("status", "missing")
+
+            if status == "complete":
+                change = h_data["change_pct"]
+                correct = h_data["correct"]
+                symbol = "[green]\u2713[/green]" if correct else "[red]\u2717[/red]"
+                row.append(f"{change:+.1f}% {symbol}")
+            elif status == "pending":
+                row.append("[yellow]pending[/yellow]")
+            else:
+                row.append("[dim]--[/dim]")
+
+        table.add_row(*row)
+
+    console.print(table)
 
 
 if __name__ == "__main__":

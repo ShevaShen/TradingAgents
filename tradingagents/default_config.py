@@ -30,4 +30,7 @@ DEFAULT_CONFIG = {
         # Example: "get_stock_data": "alpha_vantage",  # Override category default
         # Example: "get_news": "openai",               # Override category default
     },
+    # Performance tracking settings
+    "performance_tracking_dir": "./performance_tracking",
+    "price_horizons": [1, 5, 30],
 }

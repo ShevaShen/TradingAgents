@@ -41,6 +41,7 @@ from .setup import GraphSetup
 from .propagation import Propagator
 from .reflection import Reflector
 from .signal_processing import SignalProcessor
+from tradingagents.performance import PerformanceTracker
 
 
 class TradingAgentsGraph:
@@ -120,6 +121,10 @@ class TradingAgentsGraph:
         # Set up the graph
         self.graph = self.graph_setup.setup_graph(selected_analysts)
 
+        # Initialize performance tracker
+        tracking_dir = self.config.get("performance_tracking_dir", "./performance_tracking")
+        self.performance_tracker = PerformanceTracker(tracking_dir)
+
     def _create_tool_nodes(self) -> Dict[str, ToolNode]:
         """Create tool nodes for different data sources using abstract methods."""
         return {
@@ -189,8 +194,24 @@ class TradingAgentsGraph:
         # Log state
         self._log_state(trade_date, final_state)
 
+        # Process the signal to get BUY/SELL/HOLD decision
+        decision = self.process_signal(final_state["final_trade_decision"])
+
+        # Record prediction for performance tracking
+        try:
+            price = self._get_price_on_date(company_name, trade_date)
+            if price is not None and decision in ["BUY", "SELL", "HOLD"]:
+                self.performance_tracker.record_prediction(
+                    ticker=company_name,
+                    analysis_date=trade_date,
+                    recommendation=decision,
+                    price=price
+                )
+        except Exception as e:
+            print(f"Warning: Failed to record prediction for performance tracking: {e}")
+
         # Return decision and processed signal
-        return final_state, self.process_signal(final_state["final_trade_decision"])
+        return final_state, decision
 
     def _log_state(self, trade_date, final_state):
         """Log the final state to a JSON file."""
@@ -255,3 +276,38 @@ class TradingAgentsGraph:
     def process_signal(self, full_signal):
         """Process a signal to extract the core decision."""
         return self.signal_processor.process_signal(full_signal)
+
+    def _get_price_on_date(self, ticker: str, trade_date: str) -> Optional[float]:
+        """
+        Get the closing price for a ticker on a specific date.
+
+        Args:
+            ticker: Stock ticker symbol
+            trade_date: Date in YYYY-MM-DD format
+
+        Returns:
+            Closing price or None if not available
+        """
+        import yfinance as yf
+        from datetime import datetime, timedelta
+
+        try:
+            trade_dt = datetime.strptime(trade_date, "%Y-%m-%d")
+            # Fetch a range to handle weekends/holidays
+            start_date = trade_dt.strftime("%Y-%m-%d")
+            end_date = (trade_dt + timedelta(days=5)).strftime("%Y-%m-%d")
+
+            ticker_obj = yf.Ticker(ticker)
+            data = ticker_obj.history(start=start_date, end=end_date)
+
+            if data is None or data.empty:
+                return None
+
+            # Get the first available trading day's close price
+            if len(data) > 0 and "Close" in data.columns:
+                close_val = data["Close"].iloc[0]
+                if close_val is not None:
+                    return round(float(close_val), 2)
+        except Exception:
+            pass
+        return None
