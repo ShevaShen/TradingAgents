@@ -9,3 +9,5 @@ eval_results/
 eval_data/
 *.egg-info/
 .env
+performance_tracking/records/
+performance_tracking/index.json
